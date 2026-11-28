@@ -1,6 +1,7 @@
 from fastapi import FastAPI, HTTPException, UploadFile
+from pydantic import BaseModel
 
-from app import db, documents, search
+from app import db, documents, qa, search
 from app.llm import LLMError
 from app.parsing import ParsingError
 
@@ -35,5 +36,17 @@ def delete_document(doc_id: int) -> None:
 def search_chunks(q: str, limit: int = 8) -> list[dict]:
     try:
         return search.hybrid_search(q, limit)
+    except LLMError as error:
+        raise HTTPException(502, str(error))
+
+
+class Question(BaseModel):
+    question: str
+
+
+@app.post("/api/chat")
+def chat(request: Question) -> dict:
+    try:
+        return qa.answer(request.question)
     except LLMError as error:
         raise HTTPException(502, str(error))
