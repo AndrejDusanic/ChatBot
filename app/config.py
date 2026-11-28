@@ -1,0 +1,11 @@
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+DATA_DIR = Path(os.getenv("DATA_DIR", "data")).resolve()
+FILES_DIR = DATA_DIR / "files"
+DB_PATH = DATA_DIR / "app.db"
+SOFFICE_PATH = os.getenv("SOFFICE_PATH", "soffice")
