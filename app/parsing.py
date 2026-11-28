@@ -64,7 +64,7 @@ def page_text(page: pymupdf.Page) -> str:
 
 
 def clean(text: str) -> str:
-    # Remove soft hyphens and normalize Unicode and whitespace for consistent text matching.
-    text = text.replace("\u00ad\n", "").replace("\u00ad", "")
+    # Rejoin words split at soft hyphens and keep inline soft hyphens as visible hyphens.
+    text = text.replace("\u00ad\n", "").replace("\u00ad", "-")
     text = unicodedata.normalize("NFKC", text)
     return re.sub(r"\s+", " ", text).strip()
