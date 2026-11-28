@@ -42,11 +42,11 @@ class Answer(BaseModel):
     citations: list[Citation]
 
 
-def chat(question: str, history: list[dict]) -> dict:
+def chat(project_id: int, question: str, history: list[dict]) -> dict:
     # Resolve references in follow-up questions before searching the documents.
     if history:
         question = standalone_question(question, history)
-    return {"question": question, **answer(question)}
+    return {"question": question, **answer(project_id, question)}
 
 
 def standalone_question(question: str, history: list[dict]) -> str:
@@ -55,8 +55,8 @@ def standalone_question(question: str, history: list[dict]) -> str:
     return llm.generate(REWRITE_PROMPT, prompt, Rewrite).question
 
 
-def answer(question: str) -> dict:
-    hits = search.hybrid_search(question)
+def answer(project_id: int, question: str) -> dict:
+    hits = search.hybrid_search(project_id, question)
     if not hits:
         return {"answer": NOT_FOUND, "citations": []}
 

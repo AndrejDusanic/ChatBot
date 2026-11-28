@@ -1,17 +1,37 @@
+const chat = document.getElementById("chat");
+const projectList = document.getElementById("projects");
+const projectForm = document.getElementById("project-form");
+const projectName = document.getElementById("project-name");
+const projectTitle = document.getElementById("project-title");
+const projectMeta = document.getElementById("project-meta");
+const documentPanel = document.getElementById("document-panel");
 const documentList = document.getElementById("documents");
 const documentCount = document.getElementById("document-count");
-const dropzone = document.getElementById("dropzone");
+const toggleDocuments = document.getElementById("toggle-documents");
+const addDocuments = document.getElementById("add-documents");
 const uploadStatus = document.getElementById("upload-status");
 const fileInput = document.getElementById("file-input");
 const messages = document.getElementById("messages");
 const questionForm = document.getElementById("question-form");
 const questionInput = document.getElementById("question");
-const emptyState = document.getElementById("empty-state");
+const askState = document.getElementById("ask-state");
+const showSidebar = document.getElementById("show-sidebar");
+const mobile = matchMedia("(max-width: 768px)");
+const SUPPORTED_FILE = /\.(pdf|docx)$/i;
 const conversation = [];
+let projects = [];
+let currentProject = null;
+let currentDocuments = [];
 let answerCount = 0;
+let uploading = false;
 
 async function request(url, options) {
-  const response = await fetch(url, options);
+  let response;
+  try {
+    response = await fetch(url, options);
+  } catch {
+    throw new Error("Could not reach the server. Make sure the app is running and reload the page.");
+  }
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     throw new Error(body.detail || `Request failed with status ${response.status}`);
@@ -19,11 +39,74 @@ async function request(url, options) {
   return response.status === 204 ? null : response.json();
 }
 
+async function loadProjects(selectId) {
+  projects = await request("/api/projects");
+  const selected = projects.find((project) => project.id === selectId) || projects[0] || null;
+  if (selected?.id !== currentProject?.id) {
+    await selectProject(selected);
+  } else {
+    currentProject = selected;
+    renderProjects();
+  }
+}
+
+function renderProjects() {
+  projectList.replaceChildren(...projects.map(renderProject));
+  if (!projects.length) projectList.append(element("li", "empty-list", "No projects yet"));
+}
+
+function renderProject(project) {
+  const item = element("li", "project");
+  const open = element("button", "project-button");
+  open.type = "button";
+  if (project.id === currentProject?.id) open.setAttribute("aria-current", "true");
+  const name = element("span", "project-name", project.name);
+  name.title = project.name;
+  open.append(icon("folder"), name, element("span", "project-count", String(project.document_count)));
+  open.addEventListener("click", () => {
+    if (project.id !== currentProject?.id) selectProject(project);
+    if (mobile.matches) setSidebar(false);
+  });
+  const remove = element("button", "icon-button");
+  remove.type = "button";
+  remove.setAttribute("aria-label", `Delete project ${project.name}`);
+  remove.title = "Delete project";
+  remove.append(icon("trash"));
+  remove.addEventListener("click", async () => {
+    if (!confirm(`Delete the project "${project.name}" and all of its documents?`)) return;
+    await request(`/api/projects/${project.id}`, { method: "DELETE" });
+    loadProjects(currentProject?.id === project.id ? null : currentProject?.id);
+  });
+  item.append(open, remove);
+  return item;
+}
+
+async function selectProject(project) {
+  // Clear the previous conversation and load the selected project's documents.
+  currentProject = project;
+  remember("projectId", project?.id ?? "");
+  conversation.length = 0;
+  showStatus("");
+  closeDocuments();
+  renderProjects();
+  projectTitle.textContent = project ? project.name : "No project selected";
+  await loadDocuments();
+}
+
 async function loadDocuments() {
-  const documents = await request("/api/documents");
-  documentList.replaceChildren(...documents.map(renderDocument));
-  documentCount.textContent = documents.length || "";
-  if (!documents.length) documentList.append(element("li", "empty-list", "No documents uploaded yet"));
+  currentDocuments = currentProject ? await request(`/api/projects/${currentProject.id}/documents`) : [];
+  documentList.replaceChildren(...currentDocuments.map(renderDocument));
+  if (!currentDocuments.length) documentList.append(element("li", "empty-list", "No documents in this project yet"));
+  documentCount.textContent = currentDocuments.length;
+  projectMeta.textContent = currentProject ? plural(currentDocuments.length, "document") : "";
+  addDocuments.disabled = uploading;
+  toggleDocuments.disabled = !currentProject;
+  questionInput.disabled = !currentDocuments.length;
+  questionInput.placeholder = currentDocuments.length
+    ? "Ask a question about this project's documents"
+    : "Add a document to start asking questions";
+  questionForm.querySelector(".send-button").disabled = questionInput.disabled;
+  if (!conversation.length) messages.replaceChildren(emptyView());
 }
 
 function renderDocument(doc) {
@@ -33,10 +116,10 @@ function renderDocument(doc) {
   link.href = `/api/documents/${doc.id}/file`;
   link.target = "_blank";
   link.title = doc.name;
-  body.append(link, element("span", "document-meta", `${doc.page_count} ${doc.page_count === 1 ? "page" : "pages"}`));
+  body.append(link, element("span", "document-meta", plural(doc.page_count, "page")));
   if (doc.empty_pages) {
     const warning = element("span", "document-warning");
-    warning.append(icon("alert"), `${doc.empty_pages} pages without text, possibly scanned`);
+    warning.append(icon("alert"), `${plural(doc.empty_pages, "page")} without text, possibly scanned`);
     body.append(warning);
   }
   const remove = element("button", "icon-button");
@@ -47,51 +130,168 @@ function renderDocument(doc) {
   remove.addEventListener("click", async () => {
     if (!confirm(`Delete ${doc.name}?`)) return;
     await request(`/api/documents/${doc.id}`, { method: "DELETE" });
-    loadDocuments();
+    await loadDocuments();
+    loadProjects(currentProject.id);
   });
   item.append(icon("file"), body, remove);
   return item;
 }
 
-async function uploadFiles(files) {
-  if (!files.length) return;
-  const form = new FormData();
-  files.forEach((file) => form.append("files", file));
-  showStatus(`Processing ${files.length} ${files.length === 1 ? "file" : "files"}. Large documents can take a few minutes.`);
-  dropzone.classList.add("busy");
+function emptyView() {
+  if (!currentProject) {
+    return emptyBlock(
+      "Add a document to get started",
+      "Upload a PDF or DOCX file and a project is created for it automatically. Projects keep related documents together, and questions are answered only from the selected project.",
+    );
+  }
+  if (!currentDocuments.length) {
+    return emptyBlock(
+      `Add documents to ${currentProject.name}`,
+      "Use the + button below the question box or drop PDF and DOCX files anywhere in the chat.",
+    );
+  }
+  return askState.content.cloneNode(true);
+}
+
+function emptyBlock(title, text) {
+  const block = element("div", "empty");
+  const badge = element("span", "empty-icon");
+  badge.append(icon("upload"));
+  const button = element("button", "primary-button");
+  button.type = "button";
+  button.append(icon("plus"), "Add documents");
+  button.addEventListener("click", () => fileInput.click());
+  block.append(badge, element("h3", "", title), element("p", "", text), button);
+  return block;
+}
+
+async function createProject(name) {
+  const project = await request("/api/projects", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: name.slice(0, 100) }),
+  });
+  await loadProjects(project.id);
+}
+
+projectForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const name = projectName.value.trim();
+  if (!name) return;
   try {
-    const results = await request("/api/documents", { method: "POST", body: form });
-    const errors = results.filter((result) => result.error).map((result) => `${result.name}: ${result.error}`);
-    showStatus(errors.join("\n"), true);
+    await createProject(name);
+    projectName.value = "";
+    if (mobile.matches) setSidebar(false);
   } catch (error) {
-    showStatus(error.message, true);
+    alert(error.message);
+  }
+});
+
+async function uploadFiles(files) {
+  if (!files.length || uploading) return;
+  uploading = true;
+  addDocuments.disabled = true;
+  let createdProject = false;
+  let added = 0;
+  let status = "";
+  let failed = false;
+  try {
+    // Name a new project after the first supported file when no project is selected.
+    if (!currentProject) {
+      const first = files.find((file) => SUPPORTED_FILE.test(file.name));
+      if (!first) throw new Error("Only PDF and DOCX files are supported.");
+      await createProject(first.name.replace(/\.[^.]+$/, ""));
+      createdProject = true;
+    }
+    const form = new FormData();
+    files.forEach((file) => form.append("files", file));
+    showStatus(`Adding ${plural(files.length, "file")} to ${currentProject.name}. Large documents can take a few minutes.`);
+    const results = await request(`/api/projects/${currentProject.id}/documents`, { method: "POST", body: form });
+    const errors = results.filter((result) => result.error).map((result) => `${result.name}: ${result.error}`);
+    added = results.length - errors.length;
+    status = errors.length ? errors.join("\n") : `Added ${plural(added, "document")}.`;
+    failed = errors.length > 0;
+  } catch (error) {
+    status = error.message;
+    failed = true;
   } finally {
-    dropzone.classList.remove("busy");
+    uploading = false;
     fileInput.value = "";
-    loadDocuments();
+    if (createdProject && !added) {
+      await request(`/api/projects/${currentProject.id}`, { method: "DELETE" }).catch(() => {});
+      await loadProjects(null);
+    } else if (currentProject) {
+      await loadDocuments();
+      await loadProjects(currentProject.id);
+    } else {
+      addDocuments.disabled = false;
+    }
+    showStatus(status, failed);
   }
 }
 
+addDocuments.addEventListener("click", () => fileInput.click());
 fileInput.addEventListener("change", () => uploadFiles([...fileInput.files]));
 
-// Allow the drop event to deliver files to the upload area.
-dropzone.addEventListener("dragover", (event) => {
-  event.preventDefault();
-  dropzone.classList.add("dragging");
+toggleDocuments.addEventListener("click", () => (documentPanel.hidden ? openDocuments() : closeDocuments()));
+document.getElementById("close-documents").addEventListener("click", closeDocuments);
+
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  closeDocuments();
+  if (mobile.matches) setSidebar(false);
 });
 
-dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragging"));
+showSidebar.addEventListener("click", () => setSidebar(true));
+document.getElementById("hide-sidebar").addEventListener("click", () => setSidebar(false));
+document.getElementById("backdrop").addEventListener("click", () => setSidebar(false));
 
-dropzone.addEventListener("drop", (event) => {
+function setSidebar(open) {
+  document.body.classList.toggle("sidebar-open", open);
+  showSidebar.setAttribute("aria-expanded", String(open));
+  if (!mobile.matches) remember("sidebar", open ? "open" : "closed");
+}
+
+document.addEventListener("click", (event) => {
+  if (!documentPanel.hidden && !documentPanel.contains(event.target) && !toggleDocuments.contains(event.target)) {
+    closeDocuments();
+  }
+});
+
+function openDocuments() {
+  documentPanel.hidden = false;
+  toggleDocuments.setAttribute("aria-expanded", "true");
+}
+
+function closeDocuments() {
+  documentPanel.hidden = true;
+  toggleDocuments.setAttribute("aria-expanded", "false");
+}
+
+// Allow the drop event to deliver files to the upload area.
+chat.addEventListener("dragover", (event) => {
+  if (!event.dataTransfer.types.includes("Files")) return;
   event.preventDefault();
-  dropzone.classList.remove("dragging");
+  chat.classList.add("dragging");
+});
+
+// Keep the drop highlight while the pointer moves between elements inside the chat.
+chat.addEventListener("dragleave", (event) => {
+  if (!chat.contains(event.relatedTarget)) chat.classList.remove("dragging");
+});
+
+chat.addEventListener("drop", (event) => {
+  event.preventDefault();
+  chat.classList.remove("dragging");
   uploadFiles([...event.dataTransfer.files]);
 });
 
 questionForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const question = questionInput.value.trim();
-  if (!question) return;
+  if (!question || !currentProject) return;
+  const projectId = currentProject.id;
+  showStatus("");
   messages.querySelector(".empty")?.remove();
   messages.append(element("div", "message user", question));
   const pending = element("div", "message assistant pending");
@@ -104,7 +304,7 @@ questionForm.addEventListener("submit", async (event) => {
   resizeInput();
   setBusy(true);
   try {
-    const result = await request("/api/chat", {
+    const result = await request(`/api/projects/${projectId}/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question, history: conversation }),
@@ -131,7 +331,7 @@ questionInput.addEventListener("input", resizeInput);
 
 document.getElementById("new-chat").addEventListener("click", () => {
   conversation.length = 0;
-  messages.replaceChildren(emptyState.content.cloneNode(true));
+  messages.replaceChildren(emptyView());
   questionInput.focus();
 });
 
@@ -209,6 +409,10 @@ function icon(name) {
   return svg;
 }
 
+function plural(count, word) {
+  return `${count} ${count === 1 ? word : `${word}s`}`;
+}
+
 function showStatus(text, isError = false) {
   uploadStatus.textContent = text;
   uploadStatus.classList.toggle("error-text", isError && Boolean(text));
@@ -216,7 +420,7 @@ function showStatus(text, isError = false) {
 
 function setBusy(busy) {
   questionInput.disabled = busy;
-  questionForm.querySelector("button").disabled = busy;
+  questionForm.querySelector(".send-button").disabled = busy;
 }
 
 function resizeInput() {
@@ -224,5 +428,21 @@ function resizeInput() {
   questionInput.style.height = `${questionInput.scrollHeight}px`;
 }
 
-messages.append(emptyState.content.cloneNode(true));
+// Treat saved preferences as optional when browser storage is unavailable.
+function remember(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {}
+}
+
+function recall(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+setSidebar(!mobile.matches && recall("sidebar") !== "closed");
 loadDocuments();
+loadProjects(Number(recall("projectId")));

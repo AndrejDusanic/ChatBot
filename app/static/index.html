@@ -12,6 +12,8 @@
 <body>
   <svg class="sprite" aria-hidden="true">
     <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/></symbol>
+    <symbol id="i-files" viewBox="0 0 24 24"><path d="M15 2H9a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V7z"/><path d="M15 2v5h5M4 7v13a2 2 0 0 0 2 2h10"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2z"/></symbol>
     <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></symbol>
     <symbol id="i-send" viewBox="0 0 24 24"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></symbol>
@@ -21,32 +23,48 @@
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></symbol>
     <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></symbol>
   </svg>
 
-  <aside class="sidebar">
-    <div class="brand">
-      <span class="logo"><svg class="icon"><use href="#i-file"/></svg></span>
-      <div>
-        <h1>Document Chat</h1>
-        <p>Answers with verified citations</p>
+  <aside id="sidebar" class="sidebar">
+    <div class="sidebar-head">
+      <div class="brand">
+        <span class="logo"><svg class="icon"><use href="#i-file"/></svg></span>
+        <div>
+          <h1>Document Chat</h1>
+          <p>Answers with verified citations</p>
+        </div>
       </div>
+      <button id="hide-sidebar" class="icon-button neutral" type="button" aria-label="Hide projects" title="Hide projects">
+        <svg class="icon"><use href="#i-sidebar"/></svg>
+      </button>
     </div>
 
-    <label class="dropzone" id="dropzone">
-      <input id="file-input" type="file" accept=".pdf,.docx" multiple>
-      <svg class="icon dropzone-icon"><use href="#i-upload"/></svg>
-      <span class="dropzone-title">Upload documents</span>
-      <span class="dropzone-hint">Drop PDF or DOCX files here, or click to browse</span>
-    </label>
-    <p id="upload-status" class="status" role="status" aria-live="polite"></p>
+    <form id="project-form" class="project-form">
+      <label for="project-name" class="visually-hidden">New project name</label>
+      <input id="project-name" placeholder="New project name" maxlength="100" autocomplete="off" required>
+      <button type="submit" class="square-button" aria-label="Create project" title="Create project">
+        <svg class="icon"><use href="#i-plus"/></svg>
+      </button>
+    </form>
 
-    <h2 class="section-title">Documents <span id="document-count" class="count"></span></h2>
-    <ul id="documents" class="document-list"></ul>
+    <h2 class="section-title">Projects</h2>
+    <ul id="projects" class="project-list"></ul>
   </aside>
+  <div id="backdrop" class="backdrop"></div>
 
-  <main class="chat">
+  <main id="chat" class="chat">
     <header class="chat-header">
-      <h2>Ask your documents</h2>
+      <div class="chat-heading">
+        <button id="show-sidebar" class="icon-button neutral" type="button" aria-label="Show projects" title="Show projects" aria-controls="sidebar">
+          <svg class="icon"><use href="#i-sidebar"/></svg>
+        </button>
+        <div class="chat-title">
+          <h2 id="project-title">No project selected</h2>
+          <p id="project-meta"></p>
+        </div>
+      </div>
       <button id="new-chat" class="ghost-button" type="button">
         <svg class="icon"><use href="#i-plus"/></svg>
         New chat
@@ -56,26 +74,56 @@
     <div id="messages" class="messages" role="log" aria-live="polite"></div>
 
     <form id="question-form" class="composer">
-      <label for="question" class="visually-hidden">Question</label>
+      <section id="document-panel" class="document-panel" aria-labelledby="document-panel-title" hidden>
+        <div class="panel-head">
+          <h3 id="document-panel-title">Documents in this project</h3>
+          <button id="close-documents" class="icon-button neutral" type="button" aria-label="Close document list">
+            <svg class="icon"><use href="#i-close"/></svg>
+          </button>
+        </div>
+        <ul id="documents" class="document-list"></ul>
+      </section>
+
+      <p id="upload-status" class="status" role="status" aria-live="polite"></p>
+
       <div class="composer-box">
-        <textarea id="question" rows="1" placeholder="Ask a question about your documents" required></textarea>
-        <button type="submit" class="send-button">
-          <svg class="icon"><use href="#i-send"/></svg>
-          <span>Ask</span>
-        </button>
+        <label for="question" class="visually-hidden">Question</label>
+        <textarea id="question" rows="1" placeholder="Ask a question about this project's documents" required></textarea>
+        <div class="composer-bar">
+          <div class="composer-tools">
+            <button id="add-documents" class="tool-button" type="button" aria-label="Add documents" title="Add PDF or DOCX documents">
+              <svg class="icon"><use href="#i-plus"/></svg>
+            </button>
+            <button id="toggle-documents" class="tool-button" type="button" aria-expanded="false" aria-controls="document-panel" title="Show documents in this project">
+              <svg class="icon"><use href="#i-files"/></svg>
+              <span id="document-count">0</span>
+              <span class="visually-hidden">documents</span>
+            </button>
+            <input id="file-input" type="file" accept=".pdf,.docx" multiple hidden>
+          </div>
+          <button type="submit" class="send-button">
+            <svg class="icon"><use href="#i-send"/></svg>
+            <span>Ask</span>
+          </button>
+        </div>
       </div>
-      <p class="hint">Enter to send, Shift + Enter for a new line</p>
+      <p class="hint">Enter to send, Shift + Enter for a new line. You can also drop files anywhere in the chat.</p>
     </form>
+
+    <div class="drop-overlay" aria-hidden="true">
+      <svg class="icon"><use href="#i-upload"/></svg>
+      Drop PDF or DOCX files to add them to this project
+    </div>
   </main>
 
-  <template id="empty-state">
+  <template id="ask-state">
     <div class="empty">
       <span class="empty-icon"><svg class="icon"><use href="#i-search"/></svg></span>
       <h3>Ask anything about your documents</h3>
       <p>Every answer cites the document, the page and the exact passage that supports it, so you can check it in one click.</p>
       <ol class="steps">
-        <li>Upload PDF or DOCX files</li>
         <li>Ask a question in any language</li>
+        <li>Read the answer and its sources</li>
         <li>Open the cited page to verify the answer</li>
       </ol>
     </div>

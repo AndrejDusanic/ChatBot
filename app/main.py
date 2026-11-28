@@ -4,15 +4,19 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from app import db, documents, qa, search
+from app import db, documents, projects, qa, search
 from app.config import FILES_DIR
 from app.llm import LLMError
 from app.parsing import ParsingError
 
 db.init()
 app = FastAPI(title="Document Chat")
+
+
+class NewProject(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
 
 
 class Message(BaseModel):
@@ -25,21 +29,44 @@ class Question(BaseModel):
     history: list[Message] = []
 
 
+def require_project(project_id: int) -> None:
+    if not projects.get(project_id):
+        raise HTTPException(404, "Project not found")
+
+
+@app.get("/api/projects")
+def list_projects() -> list[dict]:
+    return projects.list_all()
+
+
+@app.post("/api/projects")
+def create_project(project: NewProject) -> dict:
+    return projects.create(project.name.strip())
+
+
+@app.delete("/api/projects/{project_id}", status_code=204)
+def delete_project(project_id: int) -> None:
+    if not projects.delete(project_id):
+        raise HTTPException(404, "Project not found")
+
+
+@app.get("/api/projects/{project_id}/documents")
+def list_documents(project_id: int) -> list[dict]:
+    require_project(project_id)
+    return documents.list_for_project(project_id)
+
+
 # Handle parsing errors per file so the rest of the batch can still be processed.
-@app.post("/api/documents")
-def upload_documents(files: list[UploadFile]) -> list[dict]:
+@app.post("/api/projects/{project_id}/documents")
+def upload_documents(project_id: int, files: list[UploadFile]) -> list[dict]:
+    require_project(project_id)
     results = []
     for file in files:
         try:
-            results.append(documents.ingest(file.filename, file.file.read()))
+            results.append(documents.ingest(project_id, file.filename, file.file.read()))
         except (ParsingError, LLMError) as error:
             results.append({"name": file.filename, "error": str(error)})
     return results
-
-
-@app.get("/api/documents")
-def list_documents() -> list[dict]:
-    return documents.list_all()
 
 
 @app.delete("/api/documents/{doc_id}", status_code=204)
@@ -62,18 +89,20 @@ def document_file(doc_id: int) -> FileResponse:
     )
 
 
-@app.get("/api/search")
-def search_chunks(q: str, limit: int = 8) -> list[dict]:
+@app.get("/api/projects/{project_id}/search")
+def search_chunks(project_id: int, q: str, limit: int = 8) -> list[dict]:
+    require_project(project_id)
     try:
-        return search.hybrid_search(q, limit)
+        return search.hybrid_search(project_id, q, limit)
     except LLMError as error:
         raise HTTPException(502, str(error))
 
 
-@app.post("/api/chat")
-def chat(request: Question) -> dict:
+@app.post("/api/projects/{project_id}/chat")
+def chat(project_id: int, request: Question) -> dict:
+    require_project(project_id)
     try:
-        return qa.chat(request.question, [message.model_dump() for message in request.history])
+        return qa.chat(project_id, request.question, [message.model_dump() for message in request.history])
     except LLMError as error:
         raise HTTPException(502, str(error))
 

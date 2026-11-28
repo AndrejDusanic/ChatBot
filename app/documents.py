@@ -8,7 +8,7 @@ SUPPORTED_TYPES = {".pdf", ".docx"}
 COLUMNS = "id, name, page_count, empty_pages, created_at"
 
 
-def ingest(filename: str, data: bytes) -> dict:
+def ingest(project_id: int, filename: str, data: bytes) -> dict:
     name = Path(filename).name
     suffix = Path(name).suffix.lower()
     if suffix not in SUPPORTED_TYPES:
@@ -16,7 +16,9 @@ def ingest(filename: str, data: bytes) -> dict:
 
     sha256 = hashlib.sha256(data).hexdigest()
     with db.connect() as conn:
-        existing = conn.execute(f"SELECT {COLUMNS} FROM documents WHERE sha256 = ?", (sha256,)).fetchone()
+        existing = conn.execute(
+            f"SELECT {COLUMNS} FROM documents WHERE project_id = ? AND sha256 = ?", (project_id, sha256)
+        ).fetchone()
     if existing:
         return dict(existing)
 
@@ -32,8 +34,8 @@ def ingest(filename: str, data: bytes) -> dict:
 
     with db.connect() as conn:
         doc_id = conn.execute(
-            "INSERT INTO documents (name, sha256, page_count, empty_pages) VALUES (?, ?, ?, ?)",
-            (name, sha256, len(pages), sum(1 for text in pages if not text)),
+            "INSERT INTO documents (project_id, name, sha256, page_count, empty_pages) VALUES (?, ?, ?, ?, ?)",
+            (project_id, name, sha256, len(pages), sum(1 for text in pages if not text)),
         ).lastrowid
         conn.executemany(
             "INSERT INTO pages (document_id, number, text) VALUES (?, ?, ?)",
@@ -59,9 +61,10 @@ def get(doc_id: int) -> dict | None:
     return dict(row) if row else None
 
 
-def list_all() -> list[dict]:
+def list_for_project(project_id: int) -> list[dict]:
     with db.connect() as conn:
-        return [dict(row) for row in conn.execute(f"SELECT {COLUMNS} FROM documents ORDER BY id")]
+        rows = conn.execute(f"SELECT {COLUMNS} FROM documents WHERE project_id = ? ORDER BY id", (project_id,))
+        return [dict(row) for row in rows]
 
 
 def delete(doc_id: int) -> bool:
