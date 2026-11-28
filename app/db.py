@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS projects (
     -- Avoid reusing deleted project IDs stored in the browser.
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
+    starred INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

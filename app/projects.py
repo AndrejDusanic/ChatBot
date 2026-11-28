@@ -1,7 +1,7 @@
 from app import db, documents
 
 COLUMNS = """
-    projects.id, projects.name, projects.created_at,
+    projects.id, projects.name, projects.starred, projects.created_at,
     (SELECT COUNT(*) FROM documents WHERE documents.project_id = projects.id) AS document_count
 """
 
@@ -21,6 +21,12 @@ def get(project_id: int) -> dict | None:
 def list_all() -> list[dict]:
     with db.connect() as conn:
         return [dict(row) for row in conn.execute(f"SELECT {COLUMNS} FROM projects ORDER BY id")]
+
+
+def set_starred(project_id: int, starred: bool) -> dict | None:
+    with db.connect() as conn:
+        conn.execute("UPDATE projects SET starred = ? WHERE id = ?", (starred, project_id))
+    return get(project_id)
 
 
 def delete(project_id: int) -> bool:

@@ -19,6 +19,10 @@ class NewProject(BaseModel):
     name: str = Field(min_length=1, max_length=100)
 
 
+class ProjectUpdate(BaseModel):
+    starred: bool
+
+
 class Message(BaseModel):
     role: Literal["user", "assistant"]
     content: str
@@ -42,6 +46,14 @@ def list_projects() -> list[dict]:
 @app.post("/api/projects")
 def create_project(project: NewProject) -> dict:
     return projects.create(project.name.strip())
+
+
+@app.patch("/api/projects/{project_id}")
+def update_project(project_id: int, update: ProjectUpdate) -> dict:
+    project = projects.set_starred(project_id, update.starred)
+    if not project:
+        raise HTTPException(404, "Project not found")
+    return project
 
 
 @app.delete("/api/projects/{project_id}", status_code=204)

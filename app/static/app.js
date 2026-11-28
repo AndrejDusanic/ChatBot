@@ -16,6 +16,8 @@ const questionForm = document.getElementById("question-form");
 const questionInput = document.getElementById("question");
 const askState = document.getElementById("ask-state");
 const showSidebar = document.getElementById("show-sidebar");
+const sortButton = document.getElementById("sort-projects");
+const themeToggle = document.getElementById("theme-toggle");
 const mobile = matchMedia("(max-width: 768px)");
 const SUPPORTED_FILE = /\.(pdf|docx)$/i;
 const conversation = [];
@@ -24,6 +26,7 @@ let currentProject = null;
 let currentDocuments = [];
 let answerCount = 0;
 let uploading = false;
+let newestFirst = recall("sort") !== "oldest";
 
 async function request(url, options) {
   let response;
@@ -41,7 +44,7 @@ async function request(url, options) {
 
 async function loadProjects(selectId) {
   projects = await request("/api/projects");
-  const selected = projects.find((project) => project.id === selectId) || projects[0] || null;
+  const selected = projects.find((project) => project.id === selectId) || orderedProjects()[0] || null;
   if (selected?.id !== currentProject?.id) {
     await selectProject(selected);
   } else {
@@ -51,9 +54,23 @@ async function loadProjects(selectId) {
 }
 
 function renderProjects() {
-  projectList.replaceChildren(...projects.map(renderProject));
+  projectList.replaceChildren(...orderedProjects().map(renderProject));
   if (!projects.length) projectList.append(element("li", "empty-list", "No projects yet"));
+  const order = newestFirst ? "Newest first" : "Oldest first";
+  document.getElementById("sort-label").textContent = order;
+  sortButton.setAttribute("aria-label", `Sort projects, currently ${order.toLowerCase()}`);
 }
+
+// Keep starred projects first, then sort each group by creation order.
+function orderedProjects() {
+  return [...projects].sort((a, b) => b.starred - a.starred || (newestFirst ? b.id - a.id : a.id - b.id));
+}
+
+sortButton.addEventListener("click", () => {
+  newestFirst = !newestFirst;
+  remember("sort", newestFirst ? "newest" : "oldest");
+  renderProjects();
+});
 
 function renderProject(project) {
   const item = element("li", "project");
@@ -62,10 +79,24 @@ function renderProject(project) {
   if (project.id === currentProject?.id) open.setAttribute("aria-current", "true");
   const name = element("span", "project-name", project.name);
   name.title = project.name;
-  open.append(icon("folder"), name, element("span", "project-count", String(project.document_count)));
+  open.append(name, element("span", "project-count", String(project.document_count)));
   open.addEventListener("click", () => {
     if (project.id !== currentProject?.id) selectProject(project);
     if (mobile.matches) setSidebar(false);
+  });
+  const star = element("button", project.starred ? "icon-button star-button starred" : "icon-button star-button");
+  star.type = "button";
+  star.setAttribute("aria-pressed", String(Boolean(project.starred)));
+  star.setAttribute("aria-label", `${project.starred ? "Unstar" : "Star"} project ${project.name}`);
+  star.title = project.starred ? "Unstar and unpin" : "Star and pin to the top";
+  star.append(icon("star"));
+  star.addEventListener("click", async () => {
+    await request(`/api/projects/${project.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ starred: !project.starred }),
+    });
+    loadProjects(currentProject?.id);
   });
   const remove = element("button", "icon-button");
   remove.type = "button";
@@ -77,7 +108,7 @@ function renderProject(project) {
     await request(`/api/projects/${project.id}`, { method: "DELETE" });
     loadProjects(currentProject?.id === project.id ? null : currentProject?.id);
   });
-  item.append(open, remove);
+  item.append(star, open, remove);
   return item;
 }
 
@@ -250,6 +281,21 @@ function setSidebar(open) {
   document.body.classList.toggle("sidebar-open", open);
   showSidebar.setAttribute("aria-expanded", String(open));
   if (!mobile.matches) remember("sidebar", open ? "open" : "closed");
+}
+
+themeToggle.addEventListener("click", () => {
+  const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  remember("theme", theme);
+  applyTheme(theme);
+});
+
+// Update the theme and keep the toggle's icon and label in sync.
+function applyTheme(theme) {
+  const next = theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = theme;
+  document.getElementById("theme-icon").setAttribute("href", theme === "dark" ? "#i-sun" : "#i-moon");
+  themeToggle.setAttribute("aria-label", `Switch to ${next} mode`);
+  themeToggle.title = `Switch to ${next} mode`;
 }
 
 document.addEventListener("click", (event) => {
@@ -443,6 +489,7 @@ function recall(key) {
   }
 }
 
+applyTheme(document.documentElement.dataset.theme || "light");
 setSidebar(!mobile.matches && recall("sidebar") !== "closed");
 loadDocuments();
 loadProjects(Number(recall("projectId")));
