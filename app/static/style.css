@@ -1,0 +1,243 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  height: 100vh;
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: #1f2328;
+  background: #f6f7f9;
+}
+
+.sidebar {
+  padding: 20px;
+  border-right: 1px solid #e3e5e8;
+  background: #fff;
+  overflow-y: auto;
+}
+
+h1 {
+  margin: 0 0 16px;
+  font-size: 18px;
+}
+
+.upload {
+  display: block;
+  padding: 16px;
+  border: 2px dashed #c9ced6;
+  border-radius: 8px;
+  text-align: center;
+  color: #4a5260;
+  cursor: pointer;
+}
+
+.upload:hover {
+  border-color: #2f6feb;
+  color: #2f6feb;
+}
+
+.upload input {
+  display: none;
+}
+
+.status {
+  min-height: 1em;
+  font-size: 13px;
+  color: #4a5260;
+  white-space: pre-line;
+}
+
+.status.error-text {
+  color: #b42318;
+}
+
+#documents {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.document {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 28px 10px 0;
+  border-bottom: 1px solid #eef0f2;
+  font-size: 14px;
+}
+
+.document a {
+  color: inherit;
+  word-break: break-word;
+}
+
+.remove {
+  position: absolute;
+  top: 6px;
+  right: 0;
+  border: none;
+  background: none;
+  font-size: 20px;
+  color: #8a919c;
+  cursor: pointer;
+}
+
+.remove:hover {
+  color: #b42318;
+}
+
+.muted {
+  font-size: 13px;
+  color: #6b7280;
+}
+
+.warning {
+  font-size: 13px;
+  color: #9a6700;
+}
+
+.chat {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  min-width: 0;
+}
+
+#messages {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+  overflow-y: auto;
+}
+
+.empty {
+  margin: auto;
+  color: #6b7280;
+}
+
+.message {
+  max-width: 760px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  line-height: 1.5;
+}
+
+.user {
+  align-self: flex-end;
+  background: #2f6feb;
+  color: #fff;
+  white-space: pre-wrap;
+}
+
+.assistant {
+  align-self: flex-start;
+  background: #fff;
+  border: 1px solid #e3e5e8;
+}
+
+.assistant p {
+  margin: 0 0 8px;
+}
+
+.pending {
+  color: #6b7280;
+}
+
+.error {
+  align-self: flex-start;
+  background: #fdecea;
+  color: #b42318;
+}
+
+.marker {
+  margin-left: 1px;
+  font-weight: 600;
+  color: #2f6feb;
+}
+
+.citation {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-left: 3px solid #2f6feb;
+  border-radius: 4px;
+  background: #f6f8fb;
+}
+
+.source {
+  font-size: 13px;
+  font-weight: 600;
+  color: #2f6feb;
+  text-decoration: none;
+}
+
+.source:hover {
+  text-decoration: underline;
+}
+
+blockquote {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: #374151;
+}
+
+blockquote::before {
+  content: "\201C";
+}
+
+blockquote::after {
+  content: "\201D";
+}
+
+#question-form {
+  display: flex;
+  gap: 8px;
+  padding: 16px 24px;
+  border-top: 1px solid #e3e5e8;
+  background: #fff;
+}
+
+textarea {
+  flex: 1;
+  padding: 10px;
+  border: 1px solid #c9ced6;
+  border-radius: 8px;
+  font: inherit;
+  resize: none;
+}
+
+button[type="submit"] {
+  padding: 0 20px;
+  border: none;
+  border-radius: 8px;
+  background: #2f6feb;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+@media (max-width: 720px) {
+  body {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+
+  .sidebar {
+    border-right: none;
+    border-bottom: 1px solid #e3e5e8;
+  }
+
+  .chat {
+    height: 80vh;
+  }
+}

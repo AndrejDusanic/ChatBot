@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Document Chat</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <h1>Document Chat</h1>
+    <label class="upload">
+      <input id="file-input" type="file" accept=".pdf,.docx" multiple>
+      <span>Upload PDF or DOCX files</span>
+    </label>
+    <p id="upload-status" class="status"></p>
+    <ul id="documents"></ul>
+  </aside>
+  <main class="chat">
+    <div id="messages">
+      <p class="empty">Upload documents, then ask a question about their content.</p>
+    </div>
+    <form id="question-form">
+      <textarea id="question" rows="2" placeholder="Ask a question about your documents" required></textarea>
+      <button type="submit">Ask</button>
+    </form>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
