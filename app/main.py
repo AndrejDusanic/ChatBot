@@ -1,6 +1,6 @@
 from fastapi import FastAPI, HTTPException, UploadFile
 
-from app import db, documents
+from app import db, documents, search
 from app.parsing import ParsingError
 
 db.init()
@@ -28,3 +28,8 @@ def list_documents() -> list[dict]:
 def delete_document(doc_id: int) -> None:
     if not documents.delete(doc_id):
         raise HTTPException(404, "Document not found")
+
+
+@app.get("/api/search")
+def search_chunks(q: str, limit: int = 10) -> list[dict]:
+    return search.keyword_search(q, limit)

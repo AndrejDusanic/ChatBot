@@ -1,7 +1,7 @@
 import hashlib
 from pathlib import Path
 
-from app import db, parsing
+from app import chunking, db, parsing
 from app.config import FILES_DIR
 
 SUPPORTED_TYPES = {".pdf", ".docx"}
@@ -32,6 +32,18 @@ def ingest(filename: str, data: bytes) -> dict:
             "INSERT INTO pages (document_id, number, text) VALUES (?, ?, ?)",
             [(doc_id, number, text) for number, text in enumerate(pages, start=1)],
         )
+        conn.executemany(
+            "INSERT INTO chunks (document_id, page, text) VALUES (?, ?, ?)",
+            [
+                (doc_id, number, chunk)
+                for number, text in enumerate(pages, start=1)
+                for chunk in chunking.split_page(text)
+            ],
+        )
+        conn.execute(
+            "INSERT INTO chunks_fts (rowid, text) SELECT id, text FROM chunks WHERE document_id = ?",
+            (doc_id,),
+        )
         # Keep the exact PDF used for extraction so citation page numbers can be verified.
         (FILES_DIR / f"{doc_id}.pdf").write_bytes(pdf)
 
@@ -51,6 +63,10 @@ def list_all() -> list[dict]:
 
 def delete(doc_id: int) -> bool:
     with db.connect() as conn:
+        conn.execute(
+            "DELETE FROM chunks_fts WHERE rowid IN (SELECT id FROM chunks WHERE document_id = ?)",
+            (doc_id,),
+        )
         deleted = conn.execute("DELETE FROM documents WHERE id = ?", (doc_id,)).rowcount
     (FILES_DIR / f"{doc_id}.pdf").unlink(missing_ok=True)
     return bool(deleted)
