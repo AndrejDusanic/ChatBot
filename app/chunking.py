@@ -9,6 +9,7 @@ def split_page(text: str) -> list[str]:
     for sentence in sentences(text):
         if current and joined_length(current + [sentence]) > CHUNK_SIZE:
             chunks.append(" ".join(current))
+            # Carry the last sentence into the next chunk for context when it fits.
             overlap = current[-1:]
             current = overlap if joined_length(overlap + [sentence]) <= CHUNK_SIZE else []
         current.append(sentence)
@@ -20,6 +21,7 @@ def split_page(text: str) -> list[str]:
 def sentences(text: str):
     for paragraph in text.split("\n"):
         for sentence in SENTENCE_END.split(paragraph):
+            # Split oversized sentences at a word boundary when possible.
             while len(sentence) > CHUNK_SIZE:
                 cut = sentence.rfind(" ", 0, CHUNK_SIZE)
                 cut = cut if cut > 0 else CHUNK_SIZE

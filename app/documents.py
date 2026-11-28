@@ -1,7 +1,7 @@
 import hashlib
 from pathlib import Path
 
-from app import chunking, db, parsing
+from app import chunking, db, llm, parsing
 from app.config import FILES_DIR
 
 SUPPORTED_TYPES = {".pdf", ".docx"}
@@ -22,6 +22,13 @@ def ingest(filename: str, data: bytes) -> dict:
 
     pdf = parsing.docx_to_pdf(data) if suffix == ".docx" else data
     pages = parsing.extract_pages(pdf)
+    chunks = [
+        (number, chunk)
+        for number, text in enumerate(pages, start=1)
+        for chunk in chunking.split_page(text)
+    ]
+    # Generate embeddings before the write transaction so it stays open only for local work.
+    vectors = llm.embed_documents([text for _, text in chunks], title=name)
 
     with db.connect() as conn:
         doc_id = conn.execute(
@@ -33,12 +40,8 @@ def ingest(filename: str, data: bytes) -> dict:
             [(doc_id, number, text) for number, text in enumerate(pages, start=1)],
         )
         conn.executemany(
-            "INSERT INTO chunks (document_id, page, text) VALUES (?, ?, ?)",
-            [
-                (doc_id, number, chunk)
-                for number, text in enumerate(pages, start=1)
-                for chunk in chunking.split_page(text)
-            ],
+            "INSERT INTO chunks (document_id, page, text, embedding) VALUES (?, ?, ?, ?)",
+            [(doc_id, page, text, vector.tobytes()) for (page, text), vector in zip(chunks, vectors)],
         )
         conn.execute(
             "INSERT INTO chunks_fts (rowid, text) SELECT id, text FROM chunks WHERE document_id = ?",
